@@ -481,7 +481,11 @@ propio. Objetivos de diseño, por orden:
     `UpdateClimbers` lo devuelve a la pared tras 1 s sin suelo.
   - En las pruebas del Coliseo (`Room_Colosseum_*`) ningún enemigo queda muerto hasta el banco, tampoco los de la
     sala (los Mage de las oleadas): cada prueba empieza de cero, y al repetirla sin descansar una oleada esperaría a un
-    enemigo que el host da por muerto.
+    enemigo que el host da por muerto. Lo mismo aplica a las arenas (`Battle Scene`) detectadas por `battleScene`,
+    `sendKilledTo`/`sendKilledToObject` hacia un controlador `Battle Control` o jerarquía padre con `Battle Control`
+    (como los `Garden Zombie` de `Fungus3_10`): mientras su combate no esté ganado (`Activated == false`), ni quedan
+    muertos en `_deadByScene` ni restauran/guardan su muerte semipersistente (una vez ganada la arena, `ArenaDeathsPending`
+    guarda sus muertes como siempre).
   - Piezas que se mueven aparte (hijos con animación o que dañan, como la aguja de Hornet): posición, profundidad,
     giro, escala, si están activas y si se dibujan, si su caja de daño está encendida, cuánto dañan y animación vienen
     del PC que mueve el enemigo. También las de fuera del enemigo que apuntan las variables de sus FSM (el rayo del

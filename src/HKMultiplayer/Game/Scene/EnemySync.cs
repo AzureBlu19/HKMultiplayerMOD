@@ -123,6 +123,12 @@ internal sealed class EnemySync {
     /// <summary>Tiempo sin noticias de quien mueve la copia de un proyectil para quitarla (ver <see cref="CopyAbandoned"/>).</summary>
     private const float CopySilentSeconds = 3f;
 
+    /// <summary>Copias activas del pool por prefab de proyectil: si un atasco acumula avisos, se recicla la más vieja.</summary>
+    private const int MaxPooledPuppetSpawnsPerPrefab = 16;
+
+    /// <summary>Efectos visuales del pool del mismo creador y prefab aceptados en un mismo frame (evita picos tras un corte de red).</summary>
+    private const int MaxVisualSpawnsPerFrame = 12;
+
     /// <summary>Hasta dónde se busca la pared de un `Climber` al retomarlo (ver <see cref="PlaceClimber"/>).</summary>
     private const float ClimberAttachRadius = 2.5f;
 
@@ -215,6 +221,9 @@ internal sealed class EnemySync {
     /// </summary>
     private const float MaxCalmWait = 4f;
 
+    /// <summary>Espera máxima a que repose un jefe que sí tiene estados de reposo (evita cortarle ataques largos como los del Maestro de Almas).</summary>
+    private const float BossCalmWait = 12f;
+
     /// <summary>
     /// Tras salir de un estado de reposo, cuánto sigue contando como en reposo: los de elegir ataque ("Move Choice") duran
     /// cero fotogramas y si no nunca se verían.
@@ -299,6 +308,12 @@ internal sealed class EnemySync {
 
     /// <summary>Batalla de arena a la que pertenece un enemigo (privado en <see cref="HealthManager"/>).</summary>
     private static readonly System.Reflection.FieldInfo BattleSceneField = typeof(HealthManager).GetField("battleScene",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    private static readonly System.Reflection.FieldInfo SendKilledToField = typeof(HealthManager).GetField("sendKilledTo",
+        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    private static readonly System.Reflection.FieldInfo SendKilledToObjectField = typeof(HealthManager).GetField("sendKilledToObject",
         System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 
     /// <summary>Cambio de estado pendiente de una FSM (privado en PlayMaker): se anula al retener el despertar.</summary>
@@ -412,6 +427,9 @@ internal sealed class EnemySync {
         public Enemy Creator;
 
         public bool Pooled;
+
+        /// <summary>Prefab del que salió esta copia del pool (para limitar copias acumuladas durante cortes de red).</summary>
+        public GameObject SpawnPrefab;
 
         /// <summary>Enemigo de jaula fuera de ella (null si no lo es): al volver a su jaula desaparece como lo creado.</summary>
         public CagedEnemy Caged;
@@ -885,6 +903,9 @@ internal sealed class EnemySync {
 
         /// <summary>En el PC que lo mueve: el último estado enviado tenía efectos continuos (al salir hay que avisar).</summary>
         public bool Running;
+
+        public int LastSentFrame = -1;
+        public int LastSentState = -1;
     }
 
     /// <summary>En una marioneta: los efectos continuos del estado en el que está su FSM en el PC que la mueve.</summary>
@@ -930,6 +951,8 @@ internal sealed class EnemySync {
 
     private readonly PendingSpawn[] _pendingSpawns = new PendingSpawn[MaxPendingSpawns];
     private int _pendingSpawnCount;
+    private int _visualSpawnFrame = -1;
+    private readonly Dictionary<(uint CreatorId, GameObject Prefab), int> _visualSpawnsInFrame = new();
 
     /// <summary>FSM de lo creado cuyos números viajan con ello (las primeras).</summary>
     private const int MaxSpawnFsms = 4;
@@ -1187,6 +1210,8 @@ internal sealed class EnemySync {
 
     private void Clear() {
         ClearPendingSpawns();
+        _visualSpawnsInFrame.Clear();
+        _visualSpawnFrame = -1;
         RemoveSpawnedCopies();
         _enemies.Clear();
         _byId.Clear();
@@ -1223,6 +1248,8 @@ internal sealed class EnemySync {
         SaveWonArenaDeaths();
         var hash = PlayerSnapshot.HashScene(scene);
         ClearPendingSpawns();
+        _visualSpawnsInFrame.Clear();
+        _visualSpawnFrame = -1;
         RemoveSpawnedCopies();
         _enemies.Clear();
         _byId.Clear();
@@ -1795,8 +1822,42 @@ internal sealed class EnemySync {
     /// la sala como muerto. Ganado el combate sí se guarda, como siempre. Va justo después de
     /// <c>HealthManager.Awake</c>, que pone el suyo: el último en el evento decide. Solo en coop.
     /// </summary>
+    private static bool HasBattleControl(GameObject go) =>
+        go != null && FSMUtility.LocateFSM(go, "Battle Control") != null;
+
+    /// <summary>
+    /// Encuentra la arena de oleadas (<c>Battle Control</c>) a la que pertenece un enemigo: <c>battleScene</c>,
+    /// <c>sendKilledTo</c>/<c>sendKilledToObject</c> hacia un controlador <c>Battle Control</c>, o un objeto padre con
+    /// <c>Battle Control</c> (como los <c>Garden Zombie</c> de <c>Fungus3_10</c>).
+    /// </summary>
+    private static GameObject FindArena(HealthManager health) {
+        if (health == null) {
+            return null;
+        }
+
+        if (BattleSceneField?.GetValue(health) is GameObject battle && battle != null) {
+            return battle;
+        }
+
+        if (SendKilledToField?.GetValue(health) is GameObject killed && HasBattleControl(killed)) {
+            return killed;
+        }
+
+        if (SendKilledToObjectField?.GetValue(health) is GameObject killedObj && HasBattleControl(killedObj)) {
+            return killedObj;
+        }
+
+        for (var parent = health.transform.parent; parent != null; parent = parent.parent) {
+            if (HasBattleControl(parent.gameObject)) {
+                return parent.gameObject;
+            }
+        }
+
+        return null;
+    }
+
     private static void KeepArenaRestartable(HealthManager health) {
-        var arena = BattleSceneField?.GetValue(health) as GameObject;
+        var arena = FindArena(health);
         var item = arena != null ? health.GetComponent<PersistentBoolItem>() : null;
         if (item == null) {
             return;
@@ -2310,7 +2371,7 @@ internal sealed class EnemySync {
             NonBouncer = health.GetComponent<NonBouncer>(),
             LastHp = health.hp,
             StaysDead = health.GetComponent<PersistentBoolItem>() != null,
-            Arena = BattleSceneField?.GetValue(health) as GameObject
+            Arena = FindArena(health)
         };
         enemy.ScannedAt = Time.unscaledTime;
         enemy.CharmFriend = CharmFriendship.KindOf(health.gameObject);
@@ -2665,11 +2726,14 @@ internal sealed class EnemySync {
         }
 
         var states = enemy.Fsms[i].FsmStates;
+        var onRoot = enemy.Fsms[i].gameObject == enemy.Root;
         bool[] soundStates = null;
         HutongGames.PlayMaker.FsmStateAction[][] continuous = null;
         for (var s = 0; s < states.Length; s++) {
             foreach (var action in states[s].Actions) {
-                if (IsEffectAction(action)) {
+                if (action != null && action.Enabled &&
+                    (IsEffectAction(action) && CouldRunEffect(onRoot, enemy.Spawned, action) ||
+                     action is HutongGames.PlayMaker.Actions.SetParent { parent.Value: null })) {
                     soundStates ??= new bool[states.Length];
                     soundStates[s] = true;
                     break;
@@ -2804,6 +2868,48 @@ internal sealed class EnemySync {
         return name.IndexOf("Audio", StringComparison.Ordinal) >= 0 || name.IndexOf("Sound", StringComparison.Ordinal) >= 0 ||
                name.IndexOf("Music", StringComparison.Ordinal) >= 0 || EffectActions.Contains(name) || IsAreaTitleAction(action) ||
                IsHeroRespawnAction(action);
+    }
+
+    /// <summary>
+    /// Descarta al registrar la FSM las acciones que <see cref="ShouldRunEffect"/> rechazaría siempre en la marioneta
+    /// (como <c>SetPosition</c> sobre el propio enemigo al teletransportarse o <c>SendEventByName</c> a sí mismo), para
+    /// no enviar mensajes fiables <see cref="EnemySound"/> inútiles en cada teletransporte.
+    /// </summary>
+    private static bool CouldRunEffect(bool onRoot, bool spawned, HutongGames.PlayMaker.FsmStateAction action) {
+        switch (action) {
+            case HutongGames.PlayMaker.Actions.SetPosition setPosition:
+                return setPosition.gameObject != null &&
+                       (!onRoot || setPosition.gameObject.OwnerOption != HutongGames.PlayMaker.OwnerDefaultOption.UseOwner);
+            case HutongGames.PlayMaker.Actions.SetPolygonCollider:
+                return spawned;
+            case HutongGames.PlayMaker.Actions.SendEventByName send:
+                return send.eventTarget != null &&
+                       send.eventTarget.target != HutongGames.PlayMaker.FsmEventTarget.EventTarget.Self;
+            case SetStaticVariable staticVariable:
+                return staticVariable.variableName?.Value == CinematicEndingVariable;
+            case HutongGames.PlayMaker.Actions.SendEventToRegister register:
+                return register.eventName?.Value != null && EffectRegisterEvents.Contains(register.eventName.Value);
+            case HutongGames.PlayMaker.Actions.iTweenMoveTo moveTo:
+                return moveTo.gameObject != null &&
+                       (!onRoot || moveTo.gameObject.OwnerOption != HutongGames.PlayMaker.OwnerDefaultOption.UseOwner);
+            case HutongGames.PlayMaker.Actions.iTweenMoveBy moveBy:
+                return moveBy.gameObject != null &&
+                       (!onRoot || moveBy.gameObject.OwnerOption != HutongGames.PlayMaker.OwnerDefaultOption.UseOwner);
+            case HutongGames.PlayMaker.Actions.CreateObject create:
+                return create.gameObject?.Value != null && !IsGameplay(create.gameObject.Value);
+            case HutongGames.PlayMaker.Actions.FlingObjectsFromGlobalPool fling:
+                return fling.gameObject?.Value != null && !IsGeo(fling.gameObject.Value) && !IsGameplay(fling.gameObject.Value);
+            case HutongGames.PlayMaker.Actions.FlingObjectsFromGlobalPoolVel flingVel:
+                return flingVel.gameObject?.Value != null && !IsGeo(flingVel.gameObject.Value) &&
+                       !IsGameplay(flingVel.gameObject.Value);
+            case HutongGames.PlayMaker.Actions.SpawnRandomObjects random:
+                return random.gameObject?.Value != null && !IsGeo(random.gameObject.Value);
+            case HutongGames.PlayMaker.Actions.SpawnRandomObjectsOverTime overTime:
+                return overTime.gameObject?.Value != null && !IsGeo(overTime.gameObject.Value) &&
+                       !IsGameplay(overTime.gameObject.Value);
+            default:
+                return true;
+        }
     }
 
     /// <summary>
@@ -3094,6 +3200,14 @@ internal sealed class EnemySync {
         if (!sound.SoundStates[index] && !stopping || !OthersInScene()) {
             return;
         }
+
+        var frame = Time.frameCount;
+        if (!stopping && sound.LastSentFrame == frame && sound.LastSentState == index) {
+            return;
+        }
+
+        sound.LastSentFrame = frame;
+        sound.LastSentState = index;
 
         // Lo creado antes llega antes que los efectos de este estado (que pueden actuar sobre ello), como en el original
         FlushSpawns();
@@ -3592,6 +3706,7 @@ internal sealed class EnemySync {
             return 0;
         }
 
+        var currentStalled = !currentDown && IsStalled(current);
         var position = enemy.Transform.position;
         var moving = MovingFast(enemy, position, now);
         var boss = IsBossToAssign(enemy);
@@ -3617,7 +3732,7 @@ internal sealed class EnemySync {
         }
 
         var interval = boss ? BossSwitchInterval : SwitchInterval;
-        if ((now - enemy.LastSwitch < interval || moving) && !currentDown && !currentOutside) {
+        if ((now - enemy.LastSwitch < interval || moving) && !currentDown && !currentOutside && !currentStalled) {
             return 0;
         }
 
@@ -3632,13 +3747,14 @@ internal sealed class EnemySync {
             currentInZone = InZone(zone, currentPosition);
         }
 
-        // Tapado del todo, quien lo mueve no cuenta frente a uno a la vista
-        if (currentOutside) {
+        // Tapado del todo o con la red cortada, quien lo mueve no cuenta frente a uno a la vista y conectado
+        if (currentOutside || currentStalled) {
             currentDistance = float.MaxValue;
             currentInZone = false;
         }
 
         var nearest = current;
+        var nearestHealthy = !currentDown && !currentOutside && !currentStalled;
         var nearestDistance = currentDistance;
         var nearestInZone = currentInZone;
         foreach (var player in _session.Players) {
@@ -3661,11 +3777,18 @@ internal sealed class EnemySync {
                 continue;
             }
 
+            var healthy = !IsStalled(player.Id);
+            if (!healthy && !currentDown && !currentOutside) {
+                continue;
+            }
+
             // Con la amenaza: quien le pega cuenta como más cerca
             var distance = Vector2.Distance(position, playerPosition) - ThreatOf(enemy, player.Id, now);
             var inZone = InZone(zone, playerPosition);
-            if (inZone && !nearestInZone || inZone == nearestInZone && distance < nearestDistance) {
+            if (healthy && !nearestHealthy ||
+                healthy == nearestHealthy && (inZone && !nearestInZone || inZone == nearestInZone && distance < nearestDistance)) {
                 nearest = player.Id;
+                nearestHealthy = healthy;
                 nearestDistance = distance;
                 nearestInZone = inZone;
             }
@@ -3675,23 +3798,26 @@ internal sealed class EnemySync {
         // de su caballero y quedaba más cerca del otro, pasaba a él, volaba hacia ese y volvía a quedar más cerca del
         // primero; cada cambio lo hacía esperar otra vez para atacar y se quedaba en el aire
         var margin = zone != null && currentInZone && nearestInZone ? ZoneSwitchMargin : SwitchMargin;
-        if (nearest != current && (currentDown || currentOutside || nearestInZone && !currentInZone ||
-                                   currentDistance - nearestDistance > margin)) {
+        if (nearest != current && (currentDown || currentOutside || currentStalled && nearestHealthy ||
+                                   nearestInZone && !currentInZone || currentDistance - nearestDistance > margin)) {
             if (currentOutside) {
                 Log.Info($"{enemy.Root.name}: quien lo mueve lleva {HiddenSwitchSeconds:0} s tapado por el terreno, pasa a {nearest}");
+            } else if (currentStalled) {
+                Log.Info($"{enemy.Root.name}: la red de {current} no responde, pasa a {nearest}");
             }
 
-            // Un jefe espera a acabar su ataque (salvo si quien lo mueve ya no juega)
-            if (!currentDown && boss && !IsCalm(enemy, current)) {
+            // Un jefe espera a acabar su ataque (salvo si quien lo mueve ya no juega o dejó de responder)
+            if (!currentDown && !currentStalled && boss && !IsCalm(enemy, current)) {
                 if (enemy.SwitchWantedSince <= 0f) {
                     enemy.SwitchWantedSince = now;
                 }
 
-                if (now - enemy.SwitchWantedSince < MaxCalmWait) {
+                var calmWait = !currentOutside && CalmFsmOf(enemy) >= 0 ? BossCalmWait : MaxCalmWait;
+                if (now - enemy.SwitchWantedSince < calmWait) {
                     return 0;
                 }
 
-                Log.Info($"{enemy.Root.name}: no reposó en {MaxCalmWait} s, pasa a otro PC a mitad de su ataque");
+                Log.Info($"{enemy.Root.name}: no reposó en {calmWait:0} s, pasa a otro PC a mitad de su ataque");
             }
 
             if (boss) {
@@ -3706,6 +3832,10 @@ internal sealed class EnemySync {
         enemy.SwitchWantedSince = 0f;
         return 0;
     }
+
+    /// <summary>Si la conexión de ese jugador lleva varios segundos sin responder (solo visible en el host).</summary>
+    private bool IsStalled(ushort playerId) =>
+        _session.TryGetPlayer(playerId, out var player) && player.Connection is { SilenceReported: true };
 
     /// <summary>
     /// Si un caballero en esa posición toca la zona: el juego mira si su caja la toca, no su centro, así que la zona se
@@ -5978,13 +6108,19 @@ internal sealed class EnemySync {
             case ObjectKind.Hero:
                 return Knight.Instance != null ? Knight.Instance.gameObject : null;
             case ObjectKind.Own:
-                foreach (var child in enemy.Root.GetComponentsInChildren<Transform>(true)) {
-                    if (OwnPath(enemy.Transform, child) == reference.Path) {
-                        return child.gameObject;
+                ResolveChildrenScratch.Clear();
+                try {
+                    enemy.Root.GetComponentsInChildren(true, ResolveChildrenScratch);
+                    foreach (var child in ResolveChildrenScratch) {
+                        if (OwnPath(enemy.Transform, child) == reference.Path) {
+                            return child.gameObject;
+                        }
                     }
-                }
 
-                return null;
+                    return null;
+                } finally {
+                    ResolveChildrenScratch.Clear();
+                }
             case ObjectKind.Scene:
                 return FindScenePath(reference.Path);
             default:
@@ -5995,36 +6131,52 @@ internal sealed class EnemySync {
     /// <summary>Objetos de la sala por la huella de su ruta (ver <see cref="FindScenePath"/>), de la sala de <see cref="_scenePathsOf"/>.</summary>
     private static readonly Dictionary<uint, GameObject> ScenePathTable = new();
 
+    private static readonly List<Transform> ResolveChildrenScratch = new();
+    private static readonly List<GameObject> SceneRootsScratch = new();
+    private static readonly List<Transform> SceneTransformsScratch = new();
     private static string _scenePathsOf;
-
-    private static float _scenePathsAt;
+    private static int _scenePathsLoadVersion = -1;
+    private static int _scenePathsSceneCount = -1;
 
     /// <summary>
-    /// El objeto de la sala con esa ruta. Recorrer la sala es caro: se hace una tabla la primera vez y se rehace si no
-    /// está (lo que se carga después, como la parte del jefe) como mucho una vez por segundo.
+    /// El objeto de la sala con esa ruta. Recorrer la sala es caro: se hace una tabla solo cuando cambia la escena o se
+    /// termina de cargar una parte aditiva (sin reconstruir toda la tabla por objetos dinámicos no encontrados).
     /// </summary>
     private static GameObject FindScenePath(uint path) {
-        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-        if (_scenePathsOf == scene && ScenePathTable.TryGetValue(path, out var known) && known != null) {
-            return known;
-        }
+        var scene = UnitySceneManager.GetActiveScene().name;
+        var version = SceneLoads.Version;
+        var sceneCount = UnitySceneManager.sceneCount;
+        if (_scenePathsOf != scene || _scenePathsLoadVersion != version || _scenePathsSceneCount != sceneCount) {
+            _scenePathsOf = scene;
+            _scenePathsLoadVersion = version;
+            _scenePathsSceneCount = sceneCount;
+            ScenePathTable.Clear();
+            for (var s = 0; s < sceneCount; s++) {
+                var loaded = UnitySceneManager.GetSceneAt(s);
+                if (!loaded.isLoaded || loaded.buildIndex < 0) {
+                    continue;
+                }
 
-        var now = Time.unscaledTime;
-        if (_scenePathsOf == scene && now - _scenePathsAt < 1f) {
-            return null;
-        }
+                SceneRootsScratch.Clear();
+                loaded.GetRootGameObjects(SceneRootsScratch);
+                foreach (var root in SceneRootsScratch) {
+                    if (root == null) {
+                        continue;
+                    }
 
-        _scenePathsOf = scene;
-        _scenePathsAt = now;
-        ScenePathTable.Clear();
-        foreach (var candidate in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include,
-                     FindObjectsSortMode.None)) {
-            if (candidate.gameObject.scene.buildIndex >= 0) {
-                ScenePathTable[ScenePaths.StableHash(candidate)] = candidate.gameObject;
+                    SceneTransformsScratch.Clear();
+                    root.GetComponentsInChildren(true, SceneTransformsScratch);
+                    foreach (var candidate in SceneTransformsScratch) {
+                        ScenePathTable[ScenePaths.StableHash(candidate)] = candidate.gameObject;
+                    }
+                }
             }
+
+            SceneRootsScratch.Clear();
+            SceneTransformsScratch.Clear();
         }
 
-        return ScenePathTable.TryGetValue(path, out var found) ? found : null;
+        return ScenePathTable.TryGetValue(path, out var found) && found != null ? found : null;
     }
 
     /// <summary>Huella de la ruta de una pieza dentro del enemigo (0: el propio enemigo).</summary>
@@ -6767,7 +6919,7 @@ internal sealed class EnemySync {
         return false;
     }
 
-    private Enemy Track(GameObject root, uint id, bool pooled, bool puppet, ushort controller) {
+    private Enemy Track(GameObject root, uint id, bool pooled, bool puppet, ushort controller, GameObject spawnPrefab = null) {
         var health = root.GetComponent<HealthManager>();
         var enemy = new Enemy {
             Id = id,
@@ -6782,6 +6934,8 @@ internal sealed class EnemySync {
             LastHp = health != null ? health.hp : 0,
             Spawned = true,
             Pooled = pooled,
+            SpawnPrefab = spawnPrefab,
+            LinkedResolved = health == null,
             Controller = controller,
             ScannedAt = Time.unscaledTime
         };
@@ -6918,6 +7072,44 @@ internal sealed class EnemySync {
             RemoveSpawned(previous);
         }
 
+        // Si un corte de red descarga de golpe decenas de avisos visuales del mismo pool en un frame, se limita el pico
+        if (id == 0 && pooled) {
+            var frame = Time.frameCount;
+            if (frame != _visualSpawnFrame) {
+                _visualSpawnFrame = frame;
+                _visualSpawnsInFrame.Clear();
+            }
+
+            var key = (creatorId, prefab);
+            _visualSpawnsInFrame.TryGetValue(key, out var seen);
+            if (seen >= MaxVisualSpawnsPerFrame) {
+                return;
+            }
+
+            _visualSpawnsInFrame[key] = seen + 1;
+        }
+
+        // Proyectiles del pool acumulados porque su EnemyDespawn llegó tarde: se recicla el más viejo para reusarlo sin Instantiate
+        if (id != 0 && pooled && prefab.GetComponent<HealthManager>() == null) {
+            Enemy oldest = null;
+            var activeCopies = 0;
+            foreach (var existing in _enemies) {
+                if (!existing.Spawned || !existing.Pooled || !existing.Puppet || existing.Health != null ||
+                    existing.SpawnPrefab != prefab) {
+                    continue;
+                }
+
+                activeCopies++;
+                if (oldest == null || existing.ScannedAt < oldest.ScannedAt) {
+                    oldest = existing;
+                }
+            }
+
+            if (activeCopies >= MaxPooledPuppetSpawnsPerPrefab && oldest != null) {
+                RemoveSpawned(oldest);
+            }
+        }
+
         // Se crea a la altura de la marioneta (la z del original puede no ser la de este PC)
         position.z = creator.Transform.position.z;
         GameObject copy;
@@ -6970,7 +7162,7 @@ internal sealed class EnemySync {
                 copyPoly.enabled = prefabPoly.enabled;
             }
 
-            Track(copy, id, pooled, puppet: true, from.Id);
+            Track(copy, id, pooled, puppet: true, from.Id, prefab);
         } else if (velocity.sqrMagnitude is > 0f and < float.PositiveInfinity && copy.TryGetComponent<Rigidbody2D>(out var body)) {
             // Su velocidad se la da otra acción al salir, que aquí no se repite
             body.velocity = velocity;
@@ -9640,6 +9832,17 @@ internal sealed class EnemySync {
         On.HealthManager.Awake += (orig, self) => {
             orig(self);
             KeepArenaRestartable(self);
+        };
+        // Enemigos semipersistentes de una arena aún no ganada (ej. Garden Zombie en Fungus3_10): evitar que
+        // PersistentBoolItem los marque muertos al cargar y bloquee una oleada. Una vez ganada la arena, sí se cargan muertos.
+        On.PersistentBoolItem.Start += (orig, self) => {
+            if (_active?._session != null &&
+                (self.semiPersistent || self.persistentBoolData is { semiPersistent: true }) &&
+                FindArena(self.GetComponent<HealthManager>()) is { } arena && ArenaUnwon(arena)) {
+                return;
+            }
+
+            orig(self);
         };
         // Lo que lanzan las acciones Fling (el vómito de los Ogros Hongo): no lo guardan en ninguna variable, así que se
         // sigue lo que sacan del pool mientras se ejecutan. Lo que hace daño va a los demás como copia del original
