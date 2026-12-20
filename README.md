@@ -4,11 +4,11 @@
 
 **Cooperative multiplayer for Hollow Knight `1.5.68.11808` (Unity `2020.2.2f1`), ported from upstream `v0.60.1`.**
 
-![Version](https://img.shields.io/badge/version-0.60.1-7fb2ff?style=flat-square)
-![Hollow Knight](https://img.shields.io/badge/Hollow%20Knight-1.5.68.11808-e8ecf3?style=flat-square)
-![Unity](https://img.shields.io/badge/Unity-2020.2.2f1-57b3ff?style=flat-square)
-![Platform](https://img.shields.io/badge/platform-Windows-2f5fb3?style=flat-square)
-![License](https://img.shields.io/badge/license-MIT-7ddc8f?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.60.1-7fb2ff)
+![Hollow Knight](https://img.shields.io/badge/Hollow%20Knight-1.5.68.11808-e8ecf3)
+![Unity](https://img.shields.io/badge/Unity-2020.2.2f1-93c5fd)
+![Platform](https://img.shields.io/badge/platform-Windows-2f5fb3)
+![License](https://img.shields.io/badge/license-MIT-7ddc8f)
 
 [Install](#install) · [Connect](#connect) · [Features](#features) · [Build](#build) · [Migration Notes](MIGRATION_1.5.68.md)
 
@@ -37,7 +37,7 @@ See [MIGRATION_1.5.68.md](MIGRATION_1.5.68.md) for the full commit audit, API ad
 
 > Every player must install the **exact same build** on **Hollow Knight `1.5.68.11808` (Windows)**.
 
-1. Close Hollow Knight and extract **`HKMultiplayer-0.60.1.zip`**.
+1. Close Hollow Knight and download + extract **`HKMultiplayer-0.60.1.zip`** from [**Releases**](https://github.com/AzureBlu19/HKMultiplayerMOD/releases).
 2. Run **`HKMultiplayer Setup.exe`**, select your Hollow Knight `1.5.68.11808` folder, and click **Install**.
 3. Launch the game and open **Multiplayer** from the main menu.
 
