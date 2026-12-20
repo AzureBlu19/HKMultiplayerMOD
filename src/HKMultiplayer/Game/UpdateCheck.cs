@@ -95,8 +95,10 @@ internal static class UpdateCheck {
                      (PreviousVersion.Length > 0 ? $" (antes {PreviousVersion})" : string.Empty));
         }
 
+        // Guard for the HK 1.5.68.11808 port: upstream releases target Hollow Knight 1.5.12620 (Unity 6) and
+        // installing them via the in-game updater would break this 1.5.68.11808 (Unity 2020.2.2f1) installation.
         if (settings.CheckForUpdates) {
-            host.StartCoroutine(Fetch());
+            Log.Info("HKMultiplayer 1.5.68.11808 build: automatic upstream update check disabled to avoid installing 1.5.12620 builds");
         }
     }
 

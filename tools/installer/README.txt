@@ -5,7 +5,7 @@ One player hosts a coop world and their friends join with the host's address and
 you share the world, see each other in real time and fight the same enemies and bosses together.
 
 You need:
-  - Hollow Knight 1.5.12620 on Windows (the current Steam version; the GOG one works too).
+  - Hollow Knight 1.5.68.11808 on Windows (Unity 2020.2.2f1).
     This package is for the Windows version of the game: on a Mac, use the -macOS package.
     On Linux with Proton (Steam Play) it works too, in the game folder that Proton uses: run the
     installer with Wine (it needs Wine Mono, see the README on GitHub) or install by hand

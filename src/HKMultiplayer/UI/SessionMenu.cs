@@ -480,7 +480,7 @@ internal sealed class SessionMenu : GameStyledMenu {
     /// </summary>
     private void BuildSettingsPages() {
         // Un ajuste que no esté en ningún grupo (por si se añade uno a HostSettings.Options) va al grupo «Partida»
-        var grouped = SettingsGroups.SelectMany(g => g.Options).ToHashSet();
+        var grouped = new HashSet<HostOption>(SettingsGroups.SelectMany(g => g.Options));
         var extra = HostSettings.Options.Where(o => !grouped.Contains(o)).ToArray();
         if (extra.Length > 0) {
             Log.Warn($"Ajustes de la partida sin grupo en el menú: {string.Join(", ", extra.Select(o => o.Key))}");
@@ -841,7 +841,7 @@ internal sealed class SessionMenu : GameStyledMenu {
             }
 
             var key = $"CHARM_NAME_{entry.Charms[i]}";
-            text.Append(TeamCherry.Localization.Language.Has(key, "UI") ? TeamCherry.Localization.Language.Get(key, "UI")
+            text.Append(Language.Language.Has(key, "UI") ? Language.Language.Get(key, "UI")
                 : $"#{entry.Charms[i]}");
         }
     }

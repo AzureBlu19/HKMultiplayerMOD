@@ -366,7 +366,7 @@ internal sealed class PartnerAmbient {
             }
         }
 
-        foreach (var shroom in Object.FindObjectsByType<BounceShroom>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+        foreach (var shroom in Object.FindObjectsOfType<BounceShroom>(true)) {
             // Algunas solo llevan el componente como marca (sin `active`): no rebotan
             var boxes = shroom.GetComponentsInChildren<Collider2D>(true);
             if (shroom.active && boxes.Length > 0) {
@@ -374,7 +374,7 @@ internal sealed class PartnerAmbient {
             }
         }
 
-        foreach (var control in Object.FindObjectsByType<ScuttlerControl>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+        foreach (var control in Object.FindObjectsOfType<ScuttlerControl>(true)) {
             _scuttlers.Add(new Scuttler {
                 Control = control, Alert = control.heroAlert != null ? control.heroAlert.GetComponent<Collider2D>() : null
             });

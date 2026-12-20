@@ -25,7 +25,7 @@ EXTENSIONS = {".dll", ".pdb", ".xml"}
 # Ensamblados del juego o de Unity que nunca van en una actualización (salvo los dos que parchea la Modding API)
 GAME_PREFIXES = ("unityengine", "unity.", "mscorlib", "netstandard", "system.", "mono.security", "playmaker",
                  "assembly-csharp-firstpass", "teamcherry.")
-API_EXCEPTIONS = {"System.ValueTuple.dll", "TeamCherry.Localization.dll", "TeamCherry.Localization.xml"}
+API_EXCEPTIONS = {"System.ValueTuple.dll", "mscorlib.dll", "mscorlib.xml", "TeamCherry.Localization.dll", "TeamCherry.Localization.xml"}
 MAX_API_FILES = 40
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

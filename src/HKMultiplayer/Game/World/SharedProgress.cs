@@ -244,7 +244,7 @@ internal sealed partial class SharedProgress {
     private bool IsActive() {
         var session = _session;
         // Volviendo al menú: la partida se vacía en cualquier momento
-        if (session == null || CoopSaves.ActiveWorld == null || QuitToMenu.IsQuitting ||
+        if (session == null || CoopSaves.ActiveWorld == null || UnityCompat.IsQuitting ||
             Knight.Instance == null || PlayerData.instance == null) {
             return false;
         }
@@ -357,6 +357,7 @@ internal sealed partial class SharedProgress {
         }
 
         _hookInstalled = true;
+        UnityCompat.InstallQuitToMenuHook();
         // El juego vacía la partida en el mismo objeto al volver al menú (`QuitToMenu`) y al borrar una ranura; el mod, al
         // crear un mundo nuevo. Comparado con la copia de antes, todo lo del mundo había "cambiado" a su valor inicial y se
         // enviaba: el host lo aplicaba y lo guardaba (reporte de Discord del 10/12 y issue #33: al irse un invitado, la

@@ -390,7 +390,7 @@ internal sealed partial class MultiplayerMenu : GameStyledMenu {
 
         // Los mismos grupos que en Pausa › Multijugador › Ajustes de la partida (SessionMenu.SettingsGroups)
         var groups = SessionMenu.SettingsGroups;
-        var grouped = groups.SelectMany(g => g.Options).ToHashSet();
+        var grouped = new HashSet<HostOption>(groups.SelectMany(g => g.Options));
         var extra = HostSettings.Options.Where(o => !grouped.Contains(o)).ToArray();
         var settingsPage = NewPage(RoomSettingsPage, menu: true);
         _roomSettingsNotes.Add(AddParagraph(settingsPage, InfoSize));

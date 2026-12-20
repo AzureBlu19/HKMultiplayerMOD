@@ -176,7 +176,7 @@ internal sealed class PartnerDreamPlatforms {
             _offset = box.offset;
         }
 
-        foreach (var platform in Object.FindObjectsByType<DreamPlatform>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+        foreach (var platform in Object.FindObjectsOfType<DreamPlatform>(true)) {
             if (!platform.showOnEnable && platform.innerCollider != null) {
                 _platforms.Add(platform);
             }

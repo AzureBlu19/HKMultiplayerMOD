@@ -206,7 +206,7 @@ internal abstract class GameStyledMenu : MonoBehaviour {
     /// Solo las piezas que se pueden usar: una opción de solo lectura resaltada no deja ni subir ni bajar.
     /// </summary>
     /// <summary>Idioma con el que están rotulados los textos del menú (al cambiarlo se vuelven a rotular).</summary>
-    private TeamCherry.Localization.LanguageCode? _labelledIn;
+    private Language.LanguageCode? _labelledIn;
 
     /// <summary>Llamar cada frame desde el Update del menú: si cambió el idioma del juego, rotula el menú de nuevo.</summary>
     protected void FollowLanguage() {
@@ -430,7 +430,7 @@ internal abstract class GameStyledMenu : MonoBehaviour {
     }
 
     /// <summary>Si este padre está en una página del menú (ver <see cref="NewPage"/>).</summary>
-    protected static bool IsMenu(GameObject parent) => parent != null && parent.GetComponentInParent<MenuPage>(true) != null;
+    protected static bool IsMenu(GameObject parent) => parent != null && parent.GetComponentInParentCompat<MenuPage>(true) != null;
 
     /// <summary>Aire entre bloques de una página: <see cref="SectionGap"/> en total entre las dos filas vecinas.</summary>
     protected static void AddSection(GameObject parent) =>
@@ -962,7 +962,8 @@ internal abstract class GameStyledMenu : MonoBehaviour {
         }
 
         HookOptions();
-        var wrapper = Instantiate(template.transform.parent.gameObject, parent.transform, false);
+        var source = HasSingleOptionWrapper(template) ? template.transform.parent.gameObject : template.gameObject;
+        var wrapper = Instantiate(source, parent.transform, false);
         wrapper.name = label;
         wrapper.SetActive(true);
         RemoveLocalization(wrapper);
@@ -970,13 +971,13 @@ internal abstract class GameStyledMenu : MonoBehaviour {
         element.preferredHeight = 72;
 
         var option = wrapper.GetComponentInChildren<MenuOptionHorizontal>(true);
-        foreach (var setting in option.GetComponents<MenuSetting>()) {
+        foreach (var setting in wrapper.GetComponentsInChildren<MenuSetting>(true)) {
             DestroyImmediate(setting);
         }
 
         option.menuSetting = null;
-        option.refreshListOnChange = null;
         option.localizeText = false;
+        option.applySettingOn = MenuOptionHorizontal.ApplyOnType.Scroll;
         option.optionList = values;
         option.selectedOptionIndex = Mathf.Clamp(index, 0, values.Length - 1);
         option.cancelAction = CancelAction.CustomCancelAction;
@@ -986,7 +987,7 @@ internal abstract class GameStyledMenu : MonoBehaviour {
         option.navigation = nav;
         option.interactable = interactable;
 
-        foreach (var text in option.GetComponentsInChildren<Text>(true)) {
+        foreach (var text in wrapper.GetComponentsInChildren<Text>(true)) {
             switch (text.name) {
                 case "Label":
                     text.text = label;
@@ -1024,16 +1025,27 @@ internal abstract class GameStyledMenu : MonoBehaviour {
             return _optionTemplate;
         }
 
-        var screen = UIManager.instance != null ? UIManager.instance.gameOptionsMenuScreen : null;
-        if (screen == null) {
+        var ui = UIManager.instance;
+        if (ui == null) {
             return null;
         }
 
-        _optionTemplate = screen.GetComponentsInChildren<MenuOptionHorizontal>(true)
-                              .FirstOrDefault(o => o.name == "CamShakePopupOption") ??
-                          screen.GetComponentsInChildren<MenuOptionHorizontal>(true).FirstOrDefault();
+        // Clonar solo un MenuOptionHorizontal base, nunca subclases como MenuLanguageSetting
+        // (su OnMove/OnPointerClick cambian el idioma del juego al pulsar cualquier opción)
+        var candidates = new[] { ui.gameOptionsMenuScreen, ui.videoMenuScreen }
+            .Where(s => s != null)
+            .SelectMany(s => s.GetComponentsInChildren<MenuOptionHorizontal>(true))
+            .Where(o => o.GetType() == typeof(MenuOptionHorizontal))
+            .ToList();
+
+        _optionTemplate = candidates.FirstOrDefault(o => o.name == "CamShakePopupOption") ??
+                          candidates.FirstOrDefault(HasSingleOptionWrapper) ??
+                          candidates.FirstOrDefault();
         return _optionTemplate;
     }
+
+    private static bool HasSingleOptionWrapper(MenuOptionHorizontal option) =>
+        option.transform.parent != null && option.transform.parent.GetComponentsInChildren<MenuOptionHorizontal>(true).Length == 1;
 
     private static void HookOptions() {
         if (_optionHooked) {

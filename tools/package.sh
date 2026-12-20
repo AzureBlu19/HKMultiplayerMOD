@@ -11,8 +11,8 @@
 #   SHA256SUMS.txt                             hashes de files/: el instalador comprueba el paquete y lo copiado
 # Y al lado, out/package/HKMultiplayer-<versión>-update/: lo del botón «Actualizar» del juego (tools/make-update.py; el
 # manifiesto se firma antes de publicarlo).
-# Nada más del juego de Team Cherry: solo los dos ensamblados que parchea la Modding API (Assembly-CSharp.dll y
-# TeamCherry.Localization.dll), que forman parte de ella.
+# Nada más del juego de Team Cherry: solo el ensamblado que parchea la Modding API (Assembly-CSharp.dll), que forma
+# parte de ella junto con sus dependencias (como mscorlib.dll).
 # Uso: bash tools/package.sh   (compila el mod en Release antes de empaquetar)
 set -euo pipefail
 

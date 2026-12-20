@@ -408,36 +408,31 @@ internal sealed class SceneObjectSync {
                 ScanRocks();
                 return true;
             case 3:
-                foreach (var stalactite in Object.FindObjectsByType<StalactiteControl>(FindObjectsInactive.Include,
-                             FindObjectsSortMode.None)) {
+                foreach (var stalactite in Object.FindObjectsOfType<StalactiteControl>(true)) {
                     _stalactites[ScenePaths.StableHash(stalactite.transform)] = stalactite;
                 }
 
                 return true;
             case 4:
-                foreach (var lever in Object.FindObjectsByType<BridgeLever>(FindObjectsInactive.Include,
-                             FindObjectsSortMode.None)) {
+                foreach (var lever in Object.FindObjectsOfType<BridgeLever>(true)) {
                     _levers[ScenePaths.StableHash(lever.transform)] = lever;
                 }
 
                 return true;
             case 5:
-                foreach (var trigger in Object.FindObjectsByType<FlipPlatform>(FindObjectsInactive.Include,
-                             FindObjectsSortMode.None)) {
+                foreach (var trigger in Object.FindObjectsOfType<FlipPlatform>(true)) {
                     _triggers[ScenePaths.StableHash(trigger.transform)] = trigger;
                 }
 
                 return true;
             case 6:
-                foreach (var trigger in Object.FindObjectsByType<DropPlatform>(FindObjectsInactive.Include,
-                             FindObjectsSortMode.None)) {
+                foreach (var trigger in Object.FindObjectsOfType<DropPlatform>(true)) {
                     _triggers[ScenePaths.StableHash(trigger.transform)] = trigger;
                 }
 
                 return true;
             default:
-                foreach (var trigger in Object.FindObjectsByType<JellyEgg>(FindObjectsInactive.Include,
-                             FindObjectsSortMode.None)) {
+                foreach (var trigger in Object.FindObjectsOfType<JellyEgg>(true)) {
                     _triggers[ScenePaths.StableHash(trigger.transform)] = trigger;
                 }
 
@@ -447,8 +442,7 @@ internal sealed class SceneObjectSync {
 
     /// <summary>Los objetos guardables de la sala.</summary>
     private void ScanPersistent() {
-        foreach (var persistent in Object.FindObjectsByType<PersistentBoolItem>(FindObjectsInactive.Include,
-                     FindObjectsSortMode.None)) {
+        foreach (var persistent in Object.FindObjectsOfType<PersistentBoolItem>(true)) {
             var id = persistent.persistentBoolData?.id;
             if (string.IsNullOrEmpty(id)) {
                 id = persistent.name;
@@ -516,7 +510,7 @@ internal sealed class SceneObjectSync {
     }
 
     private void ScanRocks() {
-        foreach (var geoRock in Object.FindObjectsByType<GeoRock>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+        foreach (var geoRock in Object.FindObjectsOfType<GeoRock>(true)) {
             var id = geoRock.geoRockData?.id;
             if (string.IsNullOrEmpty(id)) {
                 id = geoRock.name;

@@ -41,7 +41,7 @@ internal static class ScanBudget {
     public static PlayMakerFSM[] Fsms() {
         var frame = Time.frameCount;
         if (_fsms == null || _fsmFrame != frame) {
-            _fsms = Object.FindObjectsByType<PlayMakerFSM>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            _fsms = Object.FindObjectsOfType<PlayMakerFSM>(true);
             _fsmFrame = frame;
         }
 

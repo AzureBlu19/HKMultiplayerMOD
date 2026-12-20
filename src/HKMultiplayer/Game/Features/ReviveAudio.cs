@@ -30,7 +30,7 @@ internal static class ReviveAudio {
     private static AudioClip _chargeClip;
     private static AudioClip _healClip;
     private static GameObject _healPlayer;
-    private static VibrationDataAsset _healVibration;
+    private static VibrationData? _healVibration;
     private static float _fade;
 
     /// <summary>Volumen elegido en este PC (0-4, 1 = normal).</summary>
@@ -137,22 +137,10 @@ internal static class ReviveAudio {
         }
     }
 
-    private static readonly System.Reflection.FieldInfo HazardDeathVibration = typeof(HeroVibrationController).GetField(
-        "heroHazardDeathVibration", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-
     /// <summary>
-    /// Vibración del mando cuando cae un compañero: la corta de morir en un peligro del propio caballero, para que se note
-    /// sin mirar la pantalla y no se confunda con la muerte propia (más larga).
+    /// Vibración del mando cuando cae un compañero (sin efecto en 1.5.68.11808: no existe HeroVibrationController).
     /// </summary>
     public static void PlayPartnerDown(HeroController hero) {
-        try {
-            var controller = hero != null ? hero.GetComponentInChildren<HeroVibrationController>() : null;
-            if (controller != null && HazardDeathVibration?.GetValue(controller) is VibrationDataAsset vibration) {
-                VibrationManager.PlayVibrationClipOneShot(vibration);
-            }
-        } catch (Exception e) {
-            Log.Warn($"No se pudo hacer vibrar el mando por la caída del compañero: {e.Message}");
-        }
     }
 
     /// <summary>Corta la carga al momento (al terminar de revivir o al cerrar la partida).</summary>
@@ -174,8 +162,8 @@ internal static class ReviveAudio {
             StopCharge();
             PlayHealBurst(hero);
 
-            if (vibrate && _healVibration != null) {
-                VibrationManager.PlayVibrationClipOneShot(_healVibration);
+            if (vibrate && _healVibration.HasValue) {
+                VibrationManager.PlayVibrationClipOneShot(_healVibration.Value, null, false, string.Empty);
             }
 
             if (vibrate) {
@@ -240,8 +228,13 @@ internal static class ReviveAudio {
                 if (action is HutongGames.PlayMaker.Actions.AudioPlayerOneShotSingle { audioClip.Value: AudioClip clip } oneShot) {
                     _healClip = clip;
                     _healPlayer = oneShot.audioPlayer.Value;
-                } else if (action is HutongGames.PlayMaker.Actions.PlayVibrationV2 { vibrationDataAsset.Value: VibrationDataAsset vibration }) {
-                    _healVibration = vibration;
+                } else if (action is global::PlayVibration playVibration) {
+                    var low = playVibration.lowFidelityVibration != null && !playVibration.lowFidelityVibration.IsNone
+                        ? (LowFidelityVibrations) playVibration.lowFidelityVibration.Value
+                        : LowFidelityVibrations.None;
+                    var high = playVibration.highFidelityVibration?.Value as TextAsset;
+                    var gamepad = playVibration.gamepadVibration?.Value as GamepadVibration;
+                    _healVibration = VibrationData.Create(low, high, gamepad);
                 }
             }
         }

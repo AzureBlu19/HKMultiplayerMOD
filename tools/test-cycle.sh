@@ -1,22 +1,28 @@
 #!/usr/bin/env bash
 # Compila el mod en Release (queda en out/HKMultiplayer). Con --game lo instala también en el juego de Steam
 # (en macOS, el de ~/Library/Application Support/Steam; en Linux, el de ~/.local/share/Steam).
-# Uso: bash tools/test-cycle.sh [--game]
+# Uso: bash tools/test-cycle.sh [--game [ruta]]
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# Carpeta del juego de Steam según el sistema; HK_STEAM_GAME manda si está en otra biblioteca
+# Carpeta del juego de Steam según el sistema; HK_GAME_DIR o HK_STEAM_GAME mandan si está en otra ruta
 case "$(uname -s)" in
   Darwin) STEAM_GAME="$HOME/Library/Application Support/Steam/steamapps/common/Hollow Knight" ;;
   Linux) STEAM_GAME="$HOME/.local/share/Steam/steamapps/common/Hollow Knight" ;;
   *) STEAM_GAME="/c/Program Files (x86)/Steam/steamapps/common/Hollow Knight" ;;
 esac
-GAME="${HK_STEAM_GAME:-$STEAM_GAME}"
+GAME="${HK_GAME_DIR:-${HK_STEAM_GAME:-$STEAM_GAME}}"
 MOD_NAME="HKMultiplayer"
 INSTALL_GAME=false
 while [ $# -gt 0 ]; do
   case "$1" in
-    --game) INSTALL_GAME=true ;;
+    --game)
+      INSTALL_GAME=true
+      if [ $# -gt 1 ] && [[ "$2" != -* ]]; then
+        GAME="$2"
+        shift
+      fi
+      ;;
   esac
   shift
 done

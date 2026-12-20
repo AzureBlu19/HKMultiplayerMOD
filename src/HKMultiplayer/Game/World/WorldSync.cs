@@ -246,7 +246,7 @@ internal sealed class WorldSync {
         }
 
         // Volviendo al menú el juego vacía la partida: enviada así, el host guardaba un personaje en blanco
-        if (QuitToMenu.IsQuitting) {
+        if (UnityCompat.IsQuitting) {
             Log.Warn("Volviendo al menú: el personaje ya se envió y no se envía otra vez");
             return;
         }

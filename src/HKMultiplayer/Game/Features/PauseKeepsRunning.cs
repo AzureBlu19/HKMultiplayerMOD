@@ -34,13 +34,14 @@ internal static class PauseKeepsRunning {
         }
 
         _hooked = true;
-        On.GameManager.SetPausedState += (orig, self, value) => {
-            orig(self, value);
-            if (!value) {
-                _closingForGate = false;
-            } else if (Active) {
-                TimeController.GenericTimeScale = 1f;
+        // En 1.5.68 no existe GameManager.SetPausedState: se mantiene TimeScale = 1f en Pause/SetTimeScale cuando Active
+        On.GameManager.SetTimeScale_float += (orig, self, newTimeScale) => {
+            if (newTimeScale == 0f && self.isPaused && Active) {
+                orig(self, 1f);
+                return;
             }
+
+            orig(self, newTimeScale);
         };
 
         // El juego guarda la dirección al pausar (para seguir al cerrar la pausa con la tecla pulsada) y no la pone a 0:
@@ -48,10 +49,18 @@ internal static class PauseKeepsRunning {
         // (UnPauseInput) si la tecla sigue pulsada.
         On.HeroController.Pause += (orig, self) => {
             orig(self);
-            if (Active && !self.controlReqlinquished) {
-                self.move_input = 0f;
-                self.vertical_input = 0f;
+            if (Active) {
+                TimeController.GenericTimeScale = 1f;
+                if (!self.controlReqlinquished) {
+                    self.move_input = 0f;
+                    self.vertical_input = 0f;
+                }
             }
+        };
+
+        On.HeroController.UnPause += (orig, self) => {
+            orig(self);
+            _closingForGate = false;
         };
 
         On.HeroController.FixedUpdate += (orig, self) => {
@@ -59,7 +68,12 @@ internal static class PauseKeepsRunning {
             HoldStillWhilePaused(self);
         };
 
-        On.TransitionPoint.TryDoTransition += (orig, self, heroCollider) => {
+        On.TransitionPoint.OnTriggerEnter2D += (orig, self, heroCollider) => {
+            ClosePauseAtGate(self, heroCollider);
+            orig(self, heroCollider);
+        };
+
+        On.TransitionPoint.OnTriggerStay2D += (orig, self, heroCollider) => {
             ClosePauseAtGate(self, heroCollider);
             orig(self, heroCollider);
         };
@@ -101,11 +115,11 @@ internal static class PauseKeepsRunning {
                 return;
             }
 
-            var velocity = body.linearVelocity;
+            var velocity = body.velocity;
             if (_closingForGate) {
-                body.linearVelocity = Vector2.zero;
+                body.velocity = Vector2.zero;
             } else if (velocity.x != 0f) {
-                body.linearVelocity = new Vector2(0f, velocity.y);
+                body.velocity = new Vector2(0f, velocity.y);
             }
         } catch (Exception e) {
             Log.Error($"Parar al caballero con la pausa o el chat abiertos: {e}");

@@ -387,8 +387,7 @@ internal sealed class BreakableSync {
     }
 
     private void ScanKind(Kind kind) {
-        foreach (var found in UnityEngine.Object.FindObjectsByType(kind.Type, FindObjectsInactive.Include,
-                     FindObjectsSortMode.None)) {
+        foreach (var found in UnityEngine.Object.FindObjectsOfType(kind.Type, true)) {
             var component = (MonoBehaviour) found;
             // Un componente derivado (p. ej. de Breakable) se apunta una sola vez, con el primer tipo que encaje
             if (_components.Contains(component) || IsPoolObject(component.gameObject)) {
@@ -418,7 +417,7 @@ internal sealed class BreakableSync {
     /// Son solo decoración, así que cada PC tiene las suyas.
     /// </summary>
     private static bool IsPoolObject(GameObject gameObject) =>
-        ObjectPool.IsSpawned(gameObject) || gameObject.GetComponentInParent<ObjectPool>(true) != null ||
+        ObjectPool.IsSpawned(gameObject) || gameObject.GetComponentInParentCompat<ObjectPool>(true) != null ||
         gameObject.GetComponent<AutoRecycleSelf>() != null;
 
     private void OnBroken(SessionPlayer from, PacketReader reader) {

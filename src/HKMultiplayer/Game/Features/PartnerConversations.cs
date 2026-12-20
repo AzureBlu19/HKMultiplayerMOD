@@ -270,11 +270,11 @@ internal sealed class PartnerConversations {
             return;
         }
 
-        if (_localOpen || !TeamCherry.Localization.Language.Has(key, sheet)) {
+        if (_localOpen || !Language.Language.Has(key, sheet)) {
             return;
         }
 
-        var text = PageText(TeamCherry.Localization.Language.Get(key, sheet), page);
+        var text = PageText(Language.Language.Get(key, sheet), page);
         if (text.Length == 0) {
             return;
         }

@@ -1004,7 +1004,7 @@ internal sealed class ShadeSync {
     }
 
     private static HealthManager FindOwnShade() {
-        foreach (var health in Object.FindObjectsByType<HealthManager>(FindObjectsSortMode.None)) {
+        foreach (var health in Object.FindObjectsOfType<HealthManager>()) {
             if (health.gameObject.name.StartsWith("Hollow Shade", System.StringComparison.Ordinal) &&
                 !Copies.ContainsKey(health.gameObject)) {
                 return health;
@@ -1054,7 +1054,7 @@ internal sealed class ShadeSync {
 
         HealthManager nearest = null;
         var best = float.MaxValue;
-        foreach (var health in Object.FindObjectsByType<HealthManager>(FindObjectsSortMode.None)) {
+        foreach (var health in Object.FindObjectsOfType<HealthManager>()) {
             if (health.isDead || !health.gameObject.name.StartsWith("Hollow Shade", System.StringComparison.Ordinal)) {
                 continue;
             }
