@@ -94,7 +94,9 @@ internal sealed class SceneObjectSync {
     private static readonly System.Reflection.MethodInfo FlipMethod = typeof(FlipPlatform).GetMethod("Flip", Private);
     private static readonly System.Reflection.FieldInfo DropRoutineField = typeof(DropPlatform).GetField("flipRoutine", Private);
     private static readonly System.Reflection.MethodInfo DropMethod = typeof(DropPlatform).GetMethod("Flip", Private);
-    private static readonly System.Reflection.FieldInfo EggColliderField = typeof(JellyEgg).GetField("circleCollider", Private);
+    // En 1.5.68.11808 circleCollider es público (en 1.5.12620 es privado)
+    private static readonly System.Reflection.FieldInfo EggColliderField = typeof(JellyEgg).GetField("circleCollider",
+        Private | System.Reflection.BindingFlags.Public);
     private static readonly System.Reflection.MethodInfo EggBurstMethod = typeof(JellyEgg).GetMethod("Burst", Private);
     private readonly MessageHandler _onBridgeLever;
 

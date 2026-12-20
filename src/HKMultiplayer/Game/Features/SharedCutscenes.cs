@@ -112,11 +112,7 @@ internal sealed class SharedCutscenes {
 
     private float _nextVideoCheck;
 
-    /// <summary>Coloca el vídeo delante de la cámara y a su escala (privado en el juego).</summary>
-    private static readonly System.Reflection.MethodInfo PlaceVideoMethod = typeof(CinematicPlayer).GetMethod(
-        "OnCameraAspectChanged", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-
-    private readonly object[] _placeVideoArgs = new object[1];
+    // En 1.5.68.11808 CinematicPlayer no tiene OnCameraAspectChanged: KeepVideoInFront reposiciona el vídeo directamente.
 
     // ---- Host ----
 
@@ -436,11 +432,6 @@ internal sealed class SharedCutscenes {
             }
 
             Log.Info($"Vídeo de {player.name} fuera de la cámara ({position.x:0.0}, {position.y:0.0}): se coloca delante");
-            if (PlaceVideoMethod != null) {
-                _placeVideoArgs[0] = camera.aspect;
-                PlaceVideoMethod.Invoke(player, _placeVideoArgs);
-            }
-
             position = player.transform.position;
             if (Mathf.Abs(position.x - cameraPosition.x) >= 0.01f || Mathf.Abs(position.y - cameraPosition.y) >= 0.01f) {
                 player.transform.position = new Vector3(cameraPosition.x, cameraPosition.y, position.z);
